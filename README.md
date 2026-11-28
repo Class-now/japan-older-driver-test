@@ -1,0 +1,44 @@
+# Japan's 2022 driving skills test for drivers aged 75 and older: difference-in-differences analysis
+
+Replication code for the paper *Did Mandatory Driving Skills Tests Reduce Crashes Among Drivers Aged 75 and Older? A Bayesian Hierarchical Difference-in-Differences Analysis of Japan's 2022 Reform*.
+
+The code builds a prefecture-by-month panel (47 prefectures × 84 months, 2019–2025) of injury crashes in which party A was a motor-vehicle driver aged 75+ or 65–74 (and 55–64 for the placebo and the alternative comparison group) from the National Police Agency's record-level open data, uses licence holders by prefecture and single year of age as exposure, and estimates
+
+- negative binomial difference-in-differences models with prefecture-by-age and month fixed effects and age-specific seasonality (standard errors clustered by prefecture),
+- an event study in half-years around May 2022,
+- placebo tests (fictitious reform in May 2021; 65–74 vs 55–64),
+- robustness variants (excluding 2020, excluding 2025, age-composition adjustment, 55–64 as the comparison group),
+- a Bayesian hierarchical model with prefecture-varying effects (PyMC, NumPyro NUTS), prior sensitivity and posterior predictive checks.
+
+## Data
+
+All inputs are public and are downloaded by the scripts:
+
+- Crash records (本票, 2019–2025) and code tables: https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html
+- Driver licensing statistics, supplementary table 2 (licence holders by prefecture and single year of age, year-end 2018–2025): https://www.npa.go.jp/publications/statistics/koutsuu/menkyo.html
+
+## Running
+
+```
+pip install pandas numpy statsmodels matplotlib openpyxl pymc arviz numpyro jax
+export ASA_TSIG_DATA=./data          # where the downloads go (default: ./data)
+python fetch_data.py                 # crash records (~430 MB)
+python build_exposure.py             # licence holders -> exposure.csv
+python run.py                        # frequentist models, figures -> out/
+python run.py --bayes                # adds the Bayesian hierarchical model
+```
+
+`run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in about a minute.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `fetch_data.py` | downloads the crash records and item-definition PDFs |
+| `build_exposure.py` | builds `exposure.csv` (pref, year, age_group, licensed) from the licensing statistics and checks prefecture sums against national totals |
+| `run.py` | builds the panel and fits all models; writes `out/results.json`, `out/event_study.csv`, `out/bayes_pref_effects.csv`, `out/fig1_rates.png`, `out/fig2_event_study.png` |
+| `check_poisson.py` | compares the Poisson and negative binomial estimates |
+
+## Licence
+
+MIT
