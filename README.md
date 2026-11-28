@@ -9,7 +9,9 @@ The code builds a prefecture-by-month panel (47 prefectures × 84 months, 2019�
 - placebo tests (fictitious reform in May 2021; 65–74 vs 55–64),
 - robustness variants (excluding 2020, excluding 2025, age-composition adjustment, 55–64 as the comparison group),
 - relaxed parallel trends (relative linear trend over the whole period; pre-reform relative trend extrapolated) and minimum detectable effects,
-- a Bayesian hierarchical model with prefecture-varying effects (PyMC, NumPyro NUTS), prior sensitivity and posterior predictive checks, also fitted to fatal crashes and with 55–64 as the comparison group.
+- a Bayesian hierarchical model with prefecture-varying effects (PyMC, NumPyro NUTS), prior sensitivity and posterior predictive checks, also fitted to fatal crashes and with 55–64 as the comparison group,
+- the checks of Table 2 for fatal crashes (55–64 comparison, age-composition adjustment, excluding 2025),
+- a spillover check: injuries to pedestrians and cyclists aged 75+ vs 65–74 hit by motor vehicles, with population as exposure.
 
 ## Data
 
@@ -17,11 +19,12 @@ All inputs are public and are downloaded by the scripts:
 
 - Crash records (本票, 2019–2025) and code tables: https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html
 - Driver licensing statistics, supplementary table 2 (licence holders by prefecture and single year of age, year-end 2018–2025): https://www.npa.go.jp/publications/statistics/koutsuu/menkyo.html
+- Population estimates, table 3 (population 65+ and 75+ by prefecture, 1 October): https://www.stat.go.jp/data/jinsui/
 
 ## Running
 
 ```
-pip install pandas numpy statsmodels matplotlib openpyxl pymc arviz numpyro jax
+pip install pandas numpy statsmodels matplotlib openpyxl python-calamine pymc arviz numpyro jax
 export ASA_TSIG_DATA=./data          # where the downloads go (default: ./data)
 python fetch_data.py                 # crash records (~430 MB)
 python build_exposure.py             # licence holders -> exposure.csv
@@ -30,6 +33,9 @@ python run.py --bayes                # adds the Bayesian hierarchical model
 python make_fig3.py                  # prefecture forest plot
 python trend.py                      # relaxed parallel trends -> out/results_trend.json
 python extra_bayes.py                # Bayesian fits for fatal crashes and 55-64, MDEs -> out/results_extra.json
+python fatal_extra.py                # fatal-crash checks -> out/results_fatal.json
+python build_population.py           # population by prefecture x age -> population.csv
+python spill.py                      # older pedestrians and cyclists -> out/results_spill.json
 ```
 
 `run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in a few minutes.
@@ -42,8 +48,11 @@ python extra_bayes.py                # Bayesian fits for fatal crashes and 55-64
 | `build_exposure.py` | builds `exposure.csv` (pref, year, age_group, licensed) from the licensing statistics and checks prefecture sums against national totals |
 | `run.py` | builds the panel and fits all models; writes `out/results.json`, `out/event_study.csv`, `out/bayes_pref_effects.csv`, `out/fig1_rates.png`, `out/fig2_event_study.png` |
 | `check_poisson.py` | compares the Poisson and negative binomial estimates |
-| `trend.py` | difference-in-differences with group-specific linear trends (`out/results_trend.json`) |
+| `trend.py` | difference-in-differences with group-specific linear trends, including a one-step pre-trend model whose standard error includes the trend's uncertainty (`out/results_trend.json`) |
 | `extra_bayes.py` | minimum detectable effects and the Bayesian model for fatal crashes and for 55–64 as the comparison group (`out/results_extra.json`, `out/bayes_pref_effects_fatal.csv`, `out/bayes_pref_effects_c55.csv`) |
+| `fatal_extra.py` | fatal crashes with 55–64 as the comparison group, adjusted for age composition, and without 2025 (`out/results_fatal.json`) |
+| `build_population.py` | builds `population.csv` (pref, year, age_group, pop) from the population estimates; 2020 interpolated, 2025 extrapolated |
+| `spill.py` | difference-in-differences for pedestrians and cyclists aged 75+ vs 65–74 as party B (`out/results_spill.json`, `out/event_study_spill.csv`) |
 | `make_fig3.py` | draws the prefecture-specific posterior rate ratios (`out/fig3_prefectures.png`) |
 
 ## Licence

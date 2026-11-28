@@ -231,8 +231,9 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4, outcome=
             if poisson:
                 pm.Poisson("y", mu=pm.math.exp(eta), observed=d[outcome].values)
             else:
-                phi = pm.Gamma("phi", 2, 0.1)
-                pm.NegativeBinomial("y", mu=pm.math.exp(eta), alpha=phi, observed=d[outcome].values)
+                # NB2 with Var = mu + alpha mu^2 (alpha as in the ML model of Section 4.1); PyMC's alpha is 1/alpha
+                alpha = pm.HalfNormal("alpha", 0.1)
+                pm.NegativeBinomial("y", mu=pm.math.exp(eta), alpha=1.0 / alpha, observed=d[outcome].values)
             kw = ({"nuts_sampler": "numpyro", "nuts_sampler_kwargs": {"chain_method": "parallel"}}
                   if SAMPLER else {})
             idata = pm.sample(draws, tune=tune, chains=chains, target_accept=0.9, random_seed=1, progressbar=False,
@@ -243,12 +244,25 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4, outcome=
                 obs = d[outcome].values
                 res["ppc_p_sd"] = float((ppc.std(1) > obs.std()).mean())
                 res["ppc_p_zero"] = float(((ppc == 0).mean(1) > (obs == 0).mean()).mean())
+                # within-cell variability over time: mean over cells of the SD of the monthly counts of the cell
+                def wsd(y):
+                    return pd.DataFrame({"c": ci, "y": y}).groupby("c")["y"].std().mean()
+                obs_w = wsd(obs)
+                rep_w = np.array([wsd(ppc[k]) for k in range(0, ppc.shape[0], max(1, ppc.shape[0] // 400))])
+                res["ppc_p_within_cell_sd"] = float((rep_w > obs_w).mean())
+                # Pearson-type discrepancy using the posterior mean of the expected counts
+                mu_hat = ppc.mean(0)
+                res["ppc_p_max_cell_count"] = float((ppc.max(1) > obs.max()).mean())
+                res["pearson_ratio_obs"] = float((((obs - mu_hat) ** 2) / np.maximum(ppc.var(0), 1e-9)).mean())
+                bsum = az.summary(idata, var_names=["beta_p", "z"])
+                res["beta_p_z_rhat_max"] = float(bsum["r_hat"].max())
+                res["beta_p_z_ess_min"] = float(bsum["ess_bulk"].min())
                 bp = idata.posterior["beta_p"].values.reshape(-1, P)
                 pd.DataFrame({"pref": pd.factorize(d["pref"])[1], "irr_mean": np.exp(bp).mean(0),
                               "lo": np.exp(np.percentile(bp, 2.5, 0)), "hi": np.exp(np.percentile(bp, 97.5, 0))}
                              ).to_csv(os.path.join(OUT, f"bayes_pref_effects{tag}.csv"), index=False)
             b = idata.posterior["beta"].values.ravel()
-            summ = az.summary(idata, var_names=["beta", "tau", "s_h"] + ([] if poisson else ["phi"]))
+            summ = az.summary(idata, var_names=["beta", "tau", "s_h"] + ([] if poisson else ["alpha"]))
             print(az.summary(idata, var_names=["beta", "tau", "s_h", "s_t"]).to_string())
             res[f"prior_sd_{sd}"] = {"irr_mean": float(np.exp(b).mean()),
                                      "lo": float(np.exp(np.percentile(b, 2.5))),
@@ -259,6 +273,10 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4, outcome=
                                      "tau_mean": float(summ.loc["tau", "mean"]),
                                      "tau_95": [float(np.percentile(idata.posterior["tau"].values, q)) for q in (2.5, 97.5)],
                                      "s_h_mean": float(summ.loc["s_h", "mean"])}
+            if not poisson:
+                a = idata.posterior["alpha"].values.ravel()
+                res[f"prior_sd_{sd}"]["alpha_mean"] = float(a.mean())
+                res[f"prior_sd_{sd}"]["alpha_95"] = [float(np.percentile(a, q)) for q in (2.5, 97.5)]
     return res
 
 
