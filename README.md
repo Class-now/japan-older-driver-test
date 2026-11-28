@@ -29,7 +29,7 @@ python run.py --bayes                # adds the Bayesian hierarchical model
 python make_fig3.py                  # prefecture forest plot
 ```
 
-`run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in about a minute.
+`run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in a few minutes.
 
 ## Files
 
