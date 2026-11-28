@@ -192,7 +192,9 @@ except ImportError:
     SAMPLER = None
 
 
-def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4):
+def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4, outcome="crashes", tag="", poisson=False):
+    """poisson=True (fatal crashes: the ML overdispersion is ~0): Poisson likelihood and
+    non-centred prefecture-by-year effects; the NB version did not converge on the sparse counts (R-hat 1.78)."""
     try:
         import pymc as pm
         import arviz as az
@@ -210,18 +212,27 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4):
         with pm.Model():
             a_cell = pm.Normal("a_cell", -8, 3, shape=int(ci.max() + 1))
             s_t = pm.HalfNormal("s_t", 0.5)
-            g_t = pm.ZeroSumNormal("g_t", sigma=s_t, shape=int(ti.max() + 1))
+            if poisson:
+                g_t = s_t * pm.ZeroSumNormal("g_t_raw", sigma=1.0, shape=int(ti.max() + 1))
+            else:
+                g_t = pm.ZeroSumNormal("g_t", sigma=s_t, shape=int(ti.max() + 1))
             s_moy = pm.ZeroSumNormal("s_moy", sigma=0.3, shape=12)
             s_h = pm.HalfNormal("s_h", 0.2)  # prefecture-by-year shocks common to both age groups
-            h = pm.ZeroSumNormal("h", sigma=s_h, shape=(P, Y), n_zerosum_axes=2)
+            if poisson:
+                h = s_h * pm.ZeroSumNormal("h_raw", sigma=1.0, shape=(P, Y), n_zerosum_axes=2)
+            else:
+                h = pm.ZeroSumNormal("h", sigma=s_h, shape=(P, Y), n_zerosum_axes=2)
             beta = pm.Normal("beta", 0, sd)
             tau = pm.HalfNormal("tau", 0.2)
             z = pm.Normal("z", 0, 1, shape=P)
             beta_p = pm.Deterministic("beta_p", beta + tau * z)
             eta = (a_cell[ci] + g_t[ti] + h[pi, yi] + d["treat"].values * s_moy[d["month"].values - 1]
                    + d["did"].values * beta_p[pi] + d["logexp"].values)
-            phi = pm.Gamma("phi", 2, 0.1)
-            pm.NegativeBinomial("y", mu=pm.math.exp(eta), alpha=phi, observed=d["crashes"].values)
+            if poisson:
+                pm.Poisson("y", mu=pm.math.exp(eta), observed=d[outcome].values)
+            else:
+                phi = pm.Gamma("phi", 2, 0.1)
+                pm.NegativeBinomial("y", mu=pm.math.exp(eta), alpha=phi, observed=d[outcome].values)
             kw = ({"nuts_sampler": "numpyro", "nuts_sampler_kwargs": {"chain_method": "parallel"}}
                   if SAMPLER else {})
             idata = pm.sample(draws, tune=tune, chains=chains, target_accept=0.9, random_seed=1, progressbar=False,
@@ -229,15 +240,16 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4):
             if sd == prior_sd[0]:
                 pm.sample_posterior_predictive(idata, extend_inferencedata=True, random_seed=1, progressbar=False)
                 ppc = idata.posterior_predictive["y"].values.reshape(-1, len(d))
-                obs = d["crashes"].values
+                obs = d[outcome].values
                 res["ppc_p_sd"] = float((ppc.std(1) > obs.std()).mean())
                 res["ppc_p_zero"] = float(((ppc == 0).mean(1) > (obs == 0).mean()).mean())
                 bp = idata.posterior["beta_p"].values.reshape(-1, P)
                 pd.DataFrame({"pref": pd.factorize(d["pref"])[1], "irr_mean": np.exp(bp).mean(0),
                               "lo": np.exp(np.percentile(bp, 2.5, 0)), "hi": np.exp(np.percentile(bp, 97.5, 0))}
-                             ).to_csv(os.path.join(OUT, "bayes_pref_effects.csv"), index=False)
+                             ).to_csv(os.path.join(OUT, f"bayes_pref_effects{tag}.csv"), index=False)
             b = idata.posterior["beta"].values.ravel()
-            summ = az.summary(idata, var_names=["beta", "tau", "phi", "s_h"])
+            summ = az.summary(idata, var_names=["beta", "tau", "s_h"] + ([] if poisson else ["phi"]))
+            print(az.summary(idata, var_names=["beta", "tau", "s_h", "s_t"]).to_string())
             res[f"prior_sd_{sd}"] = {"irr_mean": float(np.exp(b).mean()),
                                      "lo": float(np.exp(np.percentile(b, 2.5))),
                                      "hi": float(np.exp(np.percentile(b, 97.5))),

@@ -8,7 +8,8 @@ The code builds a prefecture-by-month panel (47 prefectures × 84 months, 2019�
 - an event study in half-years around May 2022,
 - placebo tests (fictitious reform in May 2021; 65–74 vs 55–64),
 - robustness variants (excluding 2020, excluding 2025, age-composition adjustment, 55–64 as the comparison group),
-- a Bayesian hierarchical model with prefecture-varying effects (PyMC, NumPyro NUTS), prior sensitivity and posterior predictive checks.
+- relaxed parallel trends (relative linear trend over the whole period; pre-reform relative trend extrapolated) and minimum detectable effects,
+- a Bayesian hierarchical model with prefecture-varying effects (PyMC, NumPyro NUTS), prior sensitivity and posterior predictive checks, also fitted to fatal crashes and with 55–64 as the comparison group.
 
 ## Data
 
@@ -27,6 +28,8 @@ python build_exposure.py             # licence holders -> exposure.csv
 python run.py                        # frequentist models, figures -> out/
 python run.py --bayes                # adds the Bayesian hierarchical model
 python make_fig3.py                  # prefecture forest plot
+python trend.py                      # relaxed parallel trends -> out/results_trend.json
+python extra_bayes.py                # Bayesian fits for fatal crashes and 55-64, MDEs -> out/results_extra.json
 ```
 
 `run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in a few minutes.
@@ -39,6 +42,8 @@ python make_fig3.py                  # prefecture forest plot
 | `build_exposure.py` | builds `exposure.csv` (pref, year, age_group, licensed) from the licensing statistics and checks prefecture sums against national totals |
 | `run.py` | builds the panel and fits all models; writes `out/results.json`, `out/event_study.csv`, `out/bayes_pref_effects.csv`, `out/fig1_rates.png`, `out/fig2_event_study.png` |
 | `check_poisson.py` | compares the Poisson and negative binomial estimates |
+| `trend.py` | difference-in-differences with group-specific linear trends (`out/results_trend.json`) |
+| `extra_bayes.py` | minimum detectable effects and the Bayesian model for fatal crashes and for 55–64 as the comparison group (`out/results_extra.json`, `out/bayes_pref_effects_fatal.csv`, `out/bayes_pref_effects_c55.csv`) |
 | `make_fig3.py` | draws the prefecture-specific posterior rate ratios (`out/fig3_prefectures.png`) |
 
 ## Licence
