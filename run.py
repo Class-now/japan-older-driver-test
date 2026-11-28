@@ -203,18 +203,22 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4):
     pi = pd.factorize(d["pref"])[0]
     ci = pd.factorize(d["cell"])[0]
     ti = pd.factorize(d["t"])[0]
+    yi = pd.factorize(d["year"], sort=True)[0]
     P = int(pi.max() + 1)
+    Y = int(yi.max() + 1)
     for sd in prior_sd:
         with pm.Model():
             a_cell = pm.Normal("a_cell", -8, 3, shape=int(ci.max() + 1))
             s_t = pm.HalfNormal("s_t", 0.5)
             g_t = pm.ZeroSumNormal("g_t", sigma=s_t, shape=int(ti.max() + 1))
             s_moy = pm.ZeroSumNormal("s_moy", sigma=0.3, shape=12)
+            s_h = pm.HalfNormal("s_h", 0.2)  # prefecture-by-year shocks common to both age groups
+            h = pm.ZeroSumNormal("h", sigma=s_h, shape=(P, Y), n_zerosum_axes=2)
             beta = pm.Normal("beta", 0, sd)
             tau = pm.HalfNormal("tau", 0.2)
             z = pm.Normal("z", 0, 1, shape=P)
             beta_p = pm.Deterministic("beta_p", beta + tau * z)
-            eta = (a_cell[ci] + g_t[ti] + d["treat"].values * s_moy[d["month"].values - 1]
+            eta = (a_cell[ci] + g_t[ti] + h[pi, yi] + d["treat"].values * s_moy[d["month"].values - 1]
                    + d["did"].values * beta_p[pi] + d["logexp"].values)
             phi = pm.Gamma("phi", 2, 0.1)
             pm.NegativeBinomial("y", mu=pm.math.exp(eta), alpha=phi, observed=d["crashes"].values)
@@ -233,13 +237,16 @@ def bayes(d, prior_sd=(0.5, 0.2, 1.0), draws=1000, tune=1000, chains=4):
                               "lo": np.exp(np.percentile(bp, 2.5, 0)), "hi": np.exp(np.percentile(bp, 97.5, 0))}
                              ).to_csv(os.path.join(OUT, "bayes_pref_effects.csv"), index=False)
             b = idata.posterior["beta"].values.ravel()
-            summ = az.summary(idata, var_names=["beta", "tau", "phi"])
+            summ = az.summary(idata, var_names=["beta", "tau", "phi", "s_h"])
             res[f"prior_sd_{sd}"] = {"irr_mean": float(np.exp(b).mean()),
                                      "lo": float(np.exp(np.percentile(b, 2.5))),
                                      "hi": float(np.exp(np.percentile(b, 97.5))),
                                      "p_reduction": float((b < 0).mean()),
                                      "rhat_max": float(summ["r_hat"].max()),
-                                     "ess_min": float(summ["ess_bulk"].min())}
+                                     "ess_min": float(summ["ess_bulk"].min()),
+                                     "tau_mean": float(summ.loc["tau", "mean"]),
+                                     "tau_95": [float(np.percentile(idata.posterior["tau"].values, q)) for q in (2.5, 97.5)],
+                                     "s_h_mean": float(summ.loc["s_h", "mean"])}
     return res
 
 
@@ -278,6 +285,7 @@ def main():
         results["fatal_crashes"] = nb_did(d, "fsi")
     results["excl_2020"] = nb_did(d[d.year != 2020].copy())
     results["excl_2025"] = nb_did(d[d.year != 2025].copy())
+    results["pref_year_fe"] = nb_did(d, extra=" + C(pref):C(year)")
     if "young_share" in d:
         # share of the group's licence holders in its youngest five-year band, separately by age group
         d["ys_t"] = d["young_share"] * d["treat"]

@@ -26,6 +26,7 @@ python fetch_data.py                 # crash records (~430 MB)
 python build_exposure.py             # licence holders -> exposure.csv
 python run.py                        # frequentist models, figures -> out/
 python run.py --bayes                # adds the Bayesian hierarchical model
+python make_fig3.py                  # prefecture forest plot
 ```
 
 `run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in about a minute.
@@ -38,6 +39,7 @@ python run.py --bayes                # adds the Bayesian hierarchical model
 | `build_exposure.py` | builds `exposure.csv` (pref, year, age_group, licensed) from the licensing statistics and checks prefecture sums against national totals |
 | `run.py` | builds the panel and fits all models; writes `out/results.json`, `out/event_study.csv`, `out/bayes_pref_effects.csv`, `out/fig1_rates.png`, `out/fig2_event_study.png` |
 | `check_poisson.py` | compares the Poisson and negative binomial estimates |
+| `make_fig3.py` | draws the prefecture-specific posterior rate ratios (`out/fig3_prefectures.png`) |
 
 ## Licence
 
