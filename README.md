@@ -36,7 +36,11 @@ python extra_bayes.py                # Bayesian fits for fatal crashes and 55-64
 python fatal_extra.py                # fatal-crash checks -> out/results_fatal.json
 python build_population.py           # population by prefecture x age -> population.csv
 python spill.py                      # older pedestrians and cyclists -> out/results_spill.json
+python inference_extra.py            # t(46) and two-way clustered intervals -> out/results_inference.json
+python review_extra.py               # coverage ramp, national series, pre-trend power -> out/results_review.json
 ```
+
+`inference_extra.py` needs only `out/panel.csv`; `review_extra.py` needs `out/panel.csv`, `out/event_study.csv` and `out/bayes_pref_effects*.csv`, so run them after `run.py --bayes` and `extra_bayes.py`.
 
 `run.py --synthetic --bayes --quick` runs the whole pipeline on simulated data in a few minutes.
 
@@ -54,6 +58,8 @@ python spill.py                      # older pedestrians and cyclists -> out/res
 | `build_population.py` | builds `population.csv` (pref, year, age_group, pop) from the population estimates; 2020 interpolated, 2025 extrapolated |
 | `spill.py` | difference-in-differences for pedestrians and cyclists aged 75+ vs 65–74 as party B (`out/results_spill.json`, `out/event_study_spill.csv`) |
 | `make_fig3.py` | draws the prefecture-specific posterior rate ratios (`out/fig3_prefectures.png`) |
+| `inference_extra.py` | refits the main and fatal-crash models with model-based, prefecture-clustered and prefecture-and-month clustered standard errors, each with normal and t(46) critical values, and the overdispersion with and without prefecture-by-year fixed effects (`out/results_inference.json`) |
+| `review_extra.py` | the coverage-ramp dose model (full effect once every driver in the age group has renewed under the new rules), the national monthly series with Newey-West standard errors and a break-month ranking, pre-trend power (Roth 2022), prefecture heterogeneity by size, and age composition (`out/results_review.json`) |
 
 ## Licence
 

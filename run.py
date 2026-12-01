@@ -158,7 +158,7 @@ def prep(panel, reform=REFORM, treated="75+"):
 
 def nb_did(d, outcome="crashes", extra=""):
     f = f"{outcome} ~ did + C(cell) + C(t) + " + SEAS + extra
-    # alpha by ML on a Poisson-fitted mean, then NB GLM with cluster-robust SE by prefecture
+    # alpha by the method of moments on a Poisson-fitted mean, then NB GLM with cluster-robust SE by prefecture
     pois = smf.glm(f, d, family=sm.families.Poisson(), offset=d["logexp"]).fit()
     mu = pois.mu
     alpha = max(1e-6, float(((d[outcome] - mu) ** 2 - mu).sum() / (mu ** 2).sum()))
